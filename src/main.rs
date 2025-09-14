@@ -21,6 +21,7 @@ mod handlers {
 mod settings;
 
 // New instruction: echo back a 32-byte payload (vault hash)
+#[cfg(feature = "proof-echohash")]
 const INS_ECHO_HASH: u8 = 0x10;
 
 use app_ui::menu::ui_menu_main;
@@ -79,6 +80,8 @@ pub enum Instruction {
     GetAppName,
     GetPubkey { display: bool },
     SignTx { chunk: u8, more: bool },
+     // other variants...
+    #[cfg(feature = "proof-echohash")]
     EchoHash, // NEW
 }
 
@@ -98,6 +101,7 @@ impl TryFrom<ApduHeader> for Instruction {
                 chunk: value.p1,
                 more: value.p2 == P2_SIGN_TX_MORE,
             }),
+             #[cfg(feature = "proof-echohash")]
             (INS_ECHO_HASH, 0, 0) => Ok(Instruction::EchoHash), // NEW
             (3..=6, _, _) => Err(AppSW::WrongP1P2),
             _ => Err(AppSW::InsNotSupported),
@@ -162,17 +166,20 @@ Instruction::GetAppName => {
         Instruction::GetPubkey { display } => handler_get_public_key(comm, *display),
         Instruction::SignTx { chunk, more } => handler_sign_tx(comm, *chunk, *more, ctx),
 
-        // NEW: Echo back exactly 32 bytes from the APDU body.
+        // Echo back exactly 32 bytes from APDU body without overlapping borrows.
+        #[cfg(feature = "proof-echohash")]
         Instruction::EchoHash => {
-    // Echo back exactly 32 bytes from APDU body without overlapping borrows.
-    let mut buf = [0u8; 32];
-    {
-        let d = comm.get_data().map_err(|_| AppSW::WrongApduLength)?;
-        if d.len() != 32 { return Err(AppSW::WrongApduLength); }
-        buf.copy_from_slice(d);
-    }
-    comm.append(&buf);
-    Ok(())
-},
+            // Copy APDU body into a local buffer so the immutable borrow ends
+            let mut buf = [0u8; 32];
+            {
+                let d = comm.get_data().map_err(|_| AppSW::WrongApduLength)?;
+                if d.len() != 32 { return Err(AppSW::WrongApduLength); }
+                buf.copy_from_slice(d);
+            }
+            // Now safe to mutably borrow `comm`
+            comm.append(&buf);
+            Ok(())
+        }
+
     }
 }

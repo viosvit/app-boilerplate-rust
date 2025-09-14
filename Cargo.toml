@@ -23,6 +23,7 @@ lto = true
 default = ["ledger_device_sdk/nano_nbgl"]
 debug = ["ledger_device_sdk/debug"]
 
+proof-echohash = []
 [package.metadata.ledger]
 curve = ["secp256k1"]
 flags = "0"
@@ -44,5 +45,3 @@ icon = "icons/crab_40x40.gif"
 [package.metadata.ledger.apex_p]
 icon = "icons/crab_32x32.png"
 
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("apex_p", "stax", "flex", "nanos", "nanox", "nanosplus"))'] }
